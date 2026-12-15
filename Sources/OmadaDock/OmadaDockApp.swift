@@ -12,7 +12,7 @@ struct OmadaDockApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Impostazioni OmadaDock", id: "settings") {
+        Window("OmadaDock Settings", id: "settings") {
             SettingsView().environmentObject(model)
                 .onAppear {
                     NSApp.activate(ignoringOtherApps: true)
@@ -24,7 +24,7 @@ struct OmadaDockApp: App {
     }
 }
 
-/// Icona della barra dei menu. Con l'argomento --settings apre subito le Impostazioni (utile al primo avvio e per i test).
+/// Menu bar icon. With the --settings argument it opens the settings window right away (handy on first launch and for testing).
 struct MenuBarLabel: View {
     let symbol: String
     @Environment(\.openWindow) private var openWindow

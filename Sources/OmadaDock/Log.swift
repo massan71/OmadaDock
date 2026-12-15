@@ -1,6 +1,6 @@
 import Foundation
 
-/// Log semplice in ~/Library/Logs/OmadaDock.log (mai segreti).
+/// Plain log in ~/Library/Logs/OmadaDock.log (never contains secrets).
 enum Log {
     static let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OmadaDock.log")
 

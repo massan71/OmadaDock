@@ -3,13 +3,13 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
-    // Controller Omada
+    // Omada controller
     @AppStorage("omadaURL") var omadaURL = "https://192.168.0.2:8043"
     @AppStorage("omadacId") var omadacId = ""
     @AppStorage("clientId") var clientId = ""
     @AppStorage("authMode") var authModeRaw = OmadaAuthMode.openAPI.rawValue
     @AppStorage("omadaUser") var omadaUser = ""
-    var authMode: OmadaAuthMode { OmadaAuthMode(rawValue: authModeRaw) ?? .openAPI }
+    var authMode: OmadaAuthMode { OmadaAuthMode(stored: authModeRaw) ?? .openAPI }
     @AppStorage("allowSelfSigned") var allowSelfSigned = true
     // Red Pill (threat intel)
     @AppStorage("redpillURL") var redpillURL = "https://massan71.github.io/breach-monitor/"
@@ -17,7 +17,7 @@ final class AppModel: ObservableObject {
     // Ollama
     @AppStorage("ollamaURL") var ollamaURL = "https://ollama.com"
     @AppStorage("ollamaModel") var ollamaModel = "gpt-oss:120b"
-    // Generali
+    // General
     @AppStorage("anonymize") var anonymize = true
     @AppStorage("refreshMinutes") var refreshMinutes = 5
 
@@ -51,13 +51,17 @@ final class AppModel: ObservableObject {
         Task { await refresh() }
     }
 
-    /// Copia una volta le impostazioni salvate quando l'app si chiamava OmadaPill.
+    /// Copies, once, the settings saved by earlier builds (named OmadaPill or with an older bundle identifier).
     static func migrateSettingsFromOmadaPill() {
         let d = UserDefaults.standard
-        guard !d.bool(forKey: "migratedFromOmadaPill"), let old = UserDefaults(suiteName: "local.omadapill") else { return }
-        for k in ["omadaURL", "omadacId", "clientId", "authMode", "omadaUser", "allowSelfSigned", "redpillURL",
-                  "extraTerms", "ollamaURL", "ollamaModel", "anonymize", "refreshMinutes"] {
-            if d.object(forKey: k) == nil, let v = old.object(forKey: k) { d.set(v, forKey: k) }
+        guard !d.bool(forKey: "migratedFromOmadaPill") else { return }
+        for suite in ["local.omadadock", "local.omadapill"] {
+            guard let old = UserDefaults(suiteName: suite), old.object(forKey: "omadaURL") != nil else { continue }
+            for k in ["omadaURL", "omadacId", "clientId", "authMode", "omadaUser", "allowSelfSigned", "redpillURL",
+                      "extraTerms", "ollamaURL", "ollamaModel", "anonymize", "refreshMinutes"] {
+                if d.object(forKey: k) == nil, let v = old.object(forKey: k) { d.set(v, forKey: k) }
+            }
+            break
         }
         d.set(true, forKey: "migratedFromOmadaPill")
     }
@@ -70,7 +74,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Solo schema://host:porta: toglie spazi, a-capo ed eventuali percorsi incollati (es. /openapi/login).
+    /// scheme://host:port only: drops spaces, line breaks and any pasted path (e.g. /openapi/login).
     var controllerBaseURL: URL? {
         var text = omadaURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.contains("://") { text = "https://" + text }
@@ -82,7 +86,7 @@ final class AppModel: ObservableObject {
         return base.url
     }
 
-    /// Riscrive il campo URL in forma pulita (chiamato al salvataggio).
+    /// Rewrites the URL field in its clean form (called on save).
     func normalizeSettings() {
         if let u = controllerBaseURL { omadaURL = u.absoluteString }
         clientId = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -90,12 +94,12 @@ final class AppModel: ObservableObject {
     }
 
     private func makeOmada() throws -> OmadaClient {
-        guard let url = controllerBaseURL else { throw OmadaError(message: "URL controller non valido: usa https://indirizzo:porta") }
+        guard let url = controllerBaseURL else { throw OmadaError(message: "Invalid controller URL: use https://address:port") }
         switch authMode {
         case .openAPI:
             let secret = Keychain.get("omadaClientSecret")
             guard !omadacId.isEmpty, !clientId.isEmpty, !secret.isEmpty else {
-                throw OmadaError(message: "Configura URL, Client ID e Client Secret nelle Impostazioni")
+                throw OmadaError(message: "Set the URL, Client ID and Client Secret in Settings")
             }
             return OmadaClient(baseURL: url, omadacId: omadacId, mode: .openAPI,
                                user: clientId.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -103,7 +107,7 @@ final class AppModel: ObservableObject {
         case .localAccount:
             let password = Keychain.get("omadaPassword")
             guard !omadacId.isEmpty, !omadaUser.isEmpty, !password.isEmpty else {
-                throw OmadaError(message: "Configura URL, utente e password del controller nelle Impostazioni")
+                throw OmadaError(message: "Set the controller URL, username and password in Settings")
             }
             return OmadaClient(baseURL: url, omadacId: omadacId, mode: .localAccount,
                                user: omadaUser.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -112,32 +116,32 @@ final class AppModel: ObservableObject {
     }
 
     private func makeOllama() throws -> OllamaClient {
-        guard let url = URL(string: ollamaURL), url.host != nil else { throw OmadaError(message: "URL Ollama non valido") }
+        guard let url = URL(string: ollamaURL), url.host != nil else { throw OmadaError(message: "Invalid Ollama URL") }
         return OllamaClient(baseURL: url, apiKey: Keychain.get("ollamaApiKey"), model: ollamaModel)
     }
 
-    /// Aggiorna Omada e Red Pill in parallelo; un errore di uno non blocca l'altro.
-    /// Legge l'Omada ID dal controller (GET /api/info).
+    /// Reads the Omada ID from the controller (GET /api/info).
     @discardableResult
     func detectOmadacId() async -> Bool {
         normalizeSettings()
         do {
-            guard let url = controllerBaseURL else { throw OmadaError(message: "URL controller non valido: usa https://indirizzo:porta") }
+            guard let url = controllerBaseURL else { throw OmadaError(message: "Invalid controller URL: use https://address:port") }
             let info = try await OmadaClient.controllerInfo(baseURL: url, allowSelfSigned: allowSelfSigned)
             guard let id = info["omadacId"] as? String, !id.isEmpty else {
-                throw OmadaError(message: "Il controller non ha restituito l'Omada ID")
+                throw OmadaError(message: "The controller did not return the Omada ID")
             }
             omadacId = id
             controllerVersion = (info["controllerVer"] as? String) ?? ""
-            Log.write("Omada ID rilevato, controller \(controllerVersion)")
+            Log.write("Omada ID detected, controller \(controllerVersion)")
             return true
         } catch {
-            Log.write("Rilevamento Omada ID fallito: \(error)")
+            Log.write("Omada ID detection failed: \(error)")
             self.error = "Omada ID: \(error.localizedDescription)"
             return false
         }
     }
 
+    /// Refreshes Omada, then Red Pill and the checks; a failure in one does not block the others.
     func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -152,7 +156,7 @@ final class AppModel: ObservableObject {
                 async let cls = omada.clients(site: id)
                 var data = NetworkSnapshot.SiteData(name: site["name"] as? String ?? id, devices: try await devs, clients: try await cls)
                 do { data.ssids = try await omada.ssids(site: id) }
-                catch { Log.write("Lettura reti Wi-Fi fallita: \(error)") }
+                catch { Log.write("Reading Wi-Fi networks failed: \(error)") }
                 snap.sites.append(data)
             }
             snapshot = snap
@@ -160,9 +164,9 @@ final class AppModel: ObservableObject {
             logFieldNamesOnce(snap)
             history.update(with: snap.sites.flatMap(\.clients))
             history.save()
-            Log.write("Aggiornamento OK (\(authMode.rawValue)): \(snap.sites.count) siti, \(snap.deviceCount) dispositivi, \(snap.clientCount) client")
+            Log.write("Refresh OK (\(authMode.title)): \(snap.sites.count) sites, \(snap.deviceCount) devices, \(snap.clientCount) clients")
         } catch {
-            Log.write("Aggiornamento Omada fallito: \(error)")
+            Log.write("Omada refresh failed: \(error)")
             self.error = error.localizedDescription
         }
         await refreshThreats()
@@ -173,17 +177,17 @@ final class AppModel: ObservableObject {
         guard let snap = snapshot else { findings = []; return }
         findings = SecurityChecks.run(snapshot: snap, intel: threats, history: history)
         let counts = Dictionary(grouping: findings, by: \.severity).map { "\($0.key.label)=\($0.value.count)" }.sorted()
-        Log.write("Controlli di sicurezza: \(findings.count) risultati (\(counts.joined(separator: ", ")))")
-        for f in findings { Log.write("  [\(f.severity.label)] \(f.check.rawValue): \(f.title)") }
+        Log.write("Security checks: \(findings.count) results (\(counts.joined(separator: ", ")))")
+        for f in findings { Log.write("  [\(f.severity.label)] \(f.check.title): \(f.title)") }
     }
 
     private var loggedFields = false
-    /// Solo i NOMI dei campi (mai i valori), una volta per avvio: serve a capire cosa espone il controller.
+    /// Field NAMES only (never values), once per launch: shows what the controller exposes.
     private func logFieldNamesOnce(_ snap: NetworkSnapshot) {
         guard !loggedFields, let site = snap.sites.first else { return }
         loggedFields = true
-        if let d = site.devices.first { Log.write("Campi dispositivo: \(d.keys.sorted().joined(separator: ","))") }
-        if let c = site.clients.first { Log.write("Campi client: \(c.keys.sorted().joined(separator: ","))") }
+        if let d = site.devices.first { Log.write("Device fields: \(d.keys.sorted().joined(separator: ","))") }
+        if let c = site.clients.first { Log.write("Client fields: \(c.keys.sorted().joined(separator: ","))") }
         for w in site.ssids {
             let psk = w["pskSetting"] as? JSON ?? [:]
             Log.write("SSID \(w["name"] ?? "?"): security=\(w["security"] ?? "-") versionPsk=\(psk["versionPsk"] ?? "-") encryptionPsk=\(psk["encryptionPsk"] ?? "-") pmfMode=\(w["pmfMode"] ?? "-") guestNetEnable=\(w["guestNetEnable"] ?? "-") broadcast=\(w["broadcast"] ?? "-") enabled=\(w["ssidEnable"] ?? "-") keyLen=\(w["pskKeyLength"] ?? "-")")
@@ -192,13 +196,13 @@ final class AppModel: ObservableObject {
 
     func refreshThreats() async {
         do {
-            guard let url = URL(string: redpillURL) else { throw OmadaError(message: "URL Red Pill non valido") }
+            guard let url = URL(string: redpillURL) else { throw OmadaError(message: "Invalid Red Pill URL") }
             let terms = RedPillFeed.terms(for: snapshot, extra: extraTerms)
             threats = try await RedPillFeed(baseURL: url).fetch(terms: terms)
             threatsUpdated = Date()
             threatError = nil
         } catch {
-            Log.write("Red Pill fallito: \(error)")
+            Log.write("Red Pill failed: \(error)")
             threatError = error.localizedDescription
         }
     }
@@ -208,17 +212,17 @@ final class AppModel: ObservableObject {
         defer { isAnalyzing = false }
         do {
             if snapshot == nil { await refresh() }
-            guard let snap = snapshot else { throw OmadaError(message: error ?? "Nessun dato dal controller") }
-            guard !ollamaModel.isEmpty else { throw OmadaError(message: "Scegli un modello Ollama nelle Impostazioni") }
+            guard let snap = snapshot else { throw OmadaError(message: error ?? "No data from the controller") }
+            guard !ollamaModel.isEmpty else { throw OmadaError(message: "Choose an Ollama model in Settings") }
             analysis = try await makeOllama().analyze(payload: payload(snap), question: question)
             error = nil
         } catch {
-            Log.write("Analisi Ollama fallita: \(error)")
+            Log.write("Ollama analysis failed: \(error)")
             self.error = error.localizedDescription
         }
     }
 
-    /// JSON inviato all'AI: rete (eventualmente anonimizzata) + minacce Red Pill pertinenti.
+    /// JSON sent to the AI: network (anonymized if enabled), relevant Red Pill threats and security findings.
     private func payload(_ snap: NetworkSnapshot) -> String {
         func t(_ x: Threat) -> JSON {
             ["kind": x.kind, "id": x.id, "title": x.title, "severity": x.severity,
@@ -241,9 +245,9 @@ final class AppModel: ObservableObject {
     func loadModels() async {
         do {
             availableModels = try await makeOllama().models()
-            if availableModels.isEmpty { error = "Nessun modello restituito da Ollama" }
+            if availableModels.isEmpty { error = "Ollama returned no models" }
         } catch {
-            self.error = "Modelli: \(error.localizedDescription)"
+            self.error = "Models: \(error.localizedDescription)"
         }
     }
 }

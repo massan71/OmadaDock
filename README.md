@@ -2,7 +2,7 @@
 
 A macOS menu bar app that monitors a TP-Link Omada network: it reads devices, clients and Wi-Fi settings from your Omada controller, cross-checks them against the free [Red Pill](https://massan71.github.io/breach-monitor/) threat intelligence feed, runs security checks and asks an AI model on [Ollama](https://ollama.com) to explain what needs attention.
 
-> Independent project, not affiliated with or endorsed by TP-Link. The interface is in Italian.
+> Independent project, not affiliated with or endorsed by TP-Link.
 
 ## Features
 
@@ -16,19 +16,30 @@ A macOS menu bar app that monitors a TP-Link Omada network: it reads devices, cl
   4. **Wi-Fi**: open or WEP networks, WPA or mixed WPA/WPA2 mode, TKIP, passwords shorter than 12 characters, PMF disabled, "guest" networks that are not isolated, hidden SSIDs
 - **AI analysis** with Ollama (Ollama Cloud with an API key, or a local Ollama server): overall status, exposure to known threats, comments on the security checks with false positives discarded, network issues and prioritized actions; you can also ask a specific question
 
+## Install
+
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask massan71/tap/omadadock
+```
+
+Or download `OmadaDock-<version>.zip` from [Releases](https://github.com/massan71/OmadaDock/releases), unzip it and move `OmadaDock.app` to `/Applications`. The app is ad-hoc signed and not notarized: the first time, macOS blocks it; go to **System Settings → Privacy & Security** and click **Open Anyway** (the Homebrew cask removes the quarantine flag for you).
+
 ## Requirements
 
 - macOS 14 or later
 - An Omada controller (software controller, OC200/OC300) reachable from the Mac — tested with controller 6.3
-- Xcode command line tools to build
+- Universal binary (Apple silicon and Intel)
+- Xcode or the command line tools, to build from source
 
-## Build
+## Build from source
 
 ```bash
 ./build-app.sh
 ```
 
-This creates `OmadaDock.app`; move it to `/Applications`. The app lives in the menu bar only (no Dock icon). To open the settings at launch:
+This creates a universal `OmadaDock.app`; move it to `/Applications`. The app lives in the menu bar only (no Dock icon). To open the settings at launch:
 
 ```bash
 open OmadaDock.app --args --settings
@@ -40,7 +51,7 @@ On first launch macOS asks for **Local Network** access: allow it, or the contro
 
 ### Omada controller
 
-Enter the controller address with its port (e.g. `https://192.168.0.2:8043`). The **Omada ID** is read automatically from the controller (`/api/info`), or with the **Rileva** (Detect) button. If the controller uses a self-signed certificate, keep the matching option on: it applies to the controller's host only.
+Enter the controller address with its port (e.g. `https://192.168.0.2:8043`). The **Omada ID** is read automatically from the controller (`/api/info`), or with the **Detect** button. If the controller uses a self-signed certificate, keep the matching option on: it applies to the controller's host only.
 
 Two ways to sign in:
 
@@ -49,20 +60,20 @@ Two ways to sign in:
 
 ### Red Pill
 
-Nothing to configure: the app reads Red Pill's public JSON API. Add **Termini extra** (extra terms, comma separated) to watch other vendors or products.
+Nothing to configure: the app reads Red Pill's public JSON API. Add **Extra terms** (comma separated) to watch other vendors or products.
 
 ### AI analysis
 
 - **Ollama Cloud**: server `https://ollama.com` and an API key from [ollama.com/settings/keys](https://ollama.com/settings/keys)
 - **Local Ollama**: server `http://localhost:11434`, no key
 
-**Carica modelli** (Load models) lists what the server offers (`gpt-oss:120b` by default).
+**Load Models** lists what the server offers (`gpt-oss:120b` by default).
 
 ## Privacy
 
 - Passwords, the Client Secret and the Ollama API key are stored in the Keychain.
 - The Wi-Fi password the controller returns with the network settings is discarded as soon as it is read: only its length is kept, for the "short password" check. It is never logged nor sent to the AI.
-- With **Anonimizza** (Anonymize) on (default), device names, host names and MAC addresses are replaced by pseudonyms and IP addresses are partly masked before anything is sent to Ollama. With a local Ollama server nothing leaves your network.
+- With **Anonymize** on (default), device names, host names and MAC addresses are replaced by pseudonyms and IP addresses are partly masked before anything is sent to Ollama. With a local Ollama server nothing leaves your network.
 - Red Pill is only read: no data about your network is sent to it.
 - The list of known clients (for the "new device" check) is kept in `~/Library/Application Support/OmadaDock/clients.json`; the log is `~/Library/Logs/OmadaDock.log` and never contains secrets.
 - The AI can be wrong — check before acting.
@@ -78,6 +89,10 @@ Nothing to configure: the app reads Red Pill's public JSON API. Add **Termini ex
 | `Snapshot.swift` | Data reduction and anonymization |
 | `AppModel.swift` | State, timer, settings |
 | `Views.swift` | Menu bar panel and settings window |
+
+## Releasing
+
+`scripts/release.sh <version> <notes.md>` builds and verifies a universal zip, tags and publishes the GitHub release, and updates the cask in [massan71/homebrew-tap](https://github.com/massan71/homebrew-tap) when that repository is checked out next to this one.
 
 ## License
 

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Una minaccia del feed Red Pill (KEV, CVE, advisory, patch-first) rilevante per la rete.
-/// Voce di intelligence ridotta, per gli incroci con i produttori dei client.
+/// Reduced intelligence item, used to cross-check client vendors.
 struct IntelItem {
     let id: String
     let vendor: String
@@ -13,29 +12,30 @@ struct IntelItem {
     let url: URL?
 }
 
+/// A Red Pill item (KEV, CVE, advisory, patch-first) relevant to the network.
 struct Threat: Identifiable, Hashable {
-    let id: String          // CVE o titolo
+    let id: String          // CVE or title
     let kind: String        // KEV, CVE, Advisory, Patch-first
     let title: String
     let detail: String
     let url: URL?
-    let severity: String    // es. "CRITICAL 9.8", "KEV ransomware"
+    let severity: String    // e.g. "CRITICAL 9.8", "KEV · used by ransomware"
     let matchedTerm: String
 }
 
-/// Legge l'API JSON pubblica di Red Pill (breach-monitor) e la incrocia con la rete Omada.
+/// Reads Red Pill's public JSON API (breach-monitor) and matches it against the Omada network.
 struct RedPillFeed {
-    let baseURL: URL   // es. https://massan71.github.io/breach-monitor/
+    let baseURL: URL   // e.g. https://massan71.github.io/breach-monitor/
 
     struct Result {
         var matches: [Threat] = []
-        var recentKEV: [Threat] = []   // contesto generale per l'AI
-        var kev: [IntelItem] = []      // tutti i KEV (vulnerabilità sfruttate attivamente)
-        var criticalCVEs: [IntelItem] = []  // CVE con punteggio >= 9
+        var recentKEV: [Threat] = []   // general context for the AI
+        var kev: [IntelItem] = []      // every KEV (actively exploited vulnerabilities)
+        var criticalCVEs: [IntelItem] = []  // CVEs scored 9 or higher
         var generated: String = ""
     }
 
-    /// Termini da cercare: vendor + modelli dei dispositivi (EAP650, ER605, SG3428X…) + termini extra dell'utente.
+    /// Terms to look for: vendor + device models (EAP650, ER605, SG3428X…) + the user's extra terms.
     static func terms(for snapshot: NetworkSnapshot?, extra: String) -> [String] {
         var t: Set<String> = ["TP-Link", "TPLink", "Omada"]
         let rx = try! NSRegularExpression(pattern: "\\b[A-Z]{2,4}\\d{2,5}[A-Z]{0,3}\\b")
@@ -76,7 +76,7 @@ struct RedPillFeed {
         for r in kevRows {
             let text = [r["vendor"], r["product"], r["title"], r["description"]].compactMap { $0 as? String }.joined(separator: " ")
             let threat = Threat(id: s(r["id"]), kind: "KEV", title: s(r["title"]), detail: s(r["description"]),
-                                url: u(r["url"]), severity: (r["ransomware"] as? Bool == true) ? "KEV · usata da ransomware" : "KEV",
+                                url: u(r["url"]), severity: (r["ransomware"] as? Bool == true) ? "KEV · used by ransomware" : "KEV",
                                 matchedTerm: match(text) ?? "")
             if !threat.matchedTerm.isEmpty { add(threat) }
         }
@@ -106,7 +106,7 @@ struct RedPillFeed {
             let text = [r["vendor"], r["product"], r["title"]].compactMap { $0 as? String }.joined(separator: " ")
             if let m = match(text) {
                 add(Threat(id: s(r["cve"]), kind: "Patch-first", title: s(r["title"]), detail: "", url: nil,
-                           severity: (r["kev_ransomware"] as? Bool == true) ? "priorità: ransomware" : "priorità", matchedTerm: m))
+                           severity: (r["kev_ransomware"] as? Bool == true) ? "priority: ransomware" : "priority", matchedTerm: m))
             }
         }
         for r in try await adv {
@@ -124,7 +124,7 @@ struct RedPillFeed {
         req.timeoutInterval = 30
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            throw OmadaError(message: "Red Pill: \(path) non disponibile")
+            throw OmadaError(message: "Red Pill: \(path) not available")
         }
         let obj = try JSONSerialization.jsonObject(with: data)
         if let d = obj as? JSON { return d["data"] as? [JSON] ?? [] }

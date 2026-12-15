@@ -12,24 +12,24 @@ struct MenuView: View {
                 Spacer()
                 if model.isRefreshing { ProgressView().controlSize(.small) }
                 Button { Task { await model.refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Aggiorna dati dal controller")
+                    .buttonStyle(.borderless).help("Refresh data from the controller")
             }
 
             if let s = model.snapshot {
                 HStack(spacing: 16) {
-                    Label("\(s.sites.count) siti", systemImage: "building.2")
-                    Label("\(s.deviceCount) dispositivi", systemImage: "server.rack")
-                    Label("\(s.clientCount) client", systemImage: "laptopcomputer.and.iphone")
+                    Label("\(s.sites.count) \(s.sites.count == 1 ? "site" : "sites")", systemImage: "building.2")
+                    Label("\(s.deviceCount) \(s.deviceCount == 1 ? "device" : "devices")", systemImage: "server.rack")
+                    Label("\(s.clientCount) \(s.clientCount == 1 ? "client" : "clients")", systemImage: "laptopcomputer.and.iphone")
                 }.font(.caption)
                 if s.offlineDevices.isEmpty {
-                    Label("Tutti i dispositivi online", systemImage: "checkmark.circle").foregroundStyle(.green).font(.caption)
+                    Label("All devices online", systemImage: "checkmark.circle").foregroundStyle(.green).font(.caption)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Label("Offline:", systemImage: "xmark.octagon").foregroundStyle(.red)
                         ForEach(s.offlineDevices, id: \.self) { Text("• \($0)") }
                     }.font(.caption)
                 }
-                Text("Aggiornato \(s.takenAt.formatted(date: .omitted, time: .shortened))")
+                Text("Updated \(s.takenAt.formatted(date: .omitted, time: .shortened))")
                     .font(.caption2).foregroundStyle(.secondary)
             }
 
@@ -42,20 +42,20 @@ struct MenuView: View {
 
             Divider()
 
-            TextField("Domanda (opzionale), es. perché il Wi-Fi in cucina è lento?", text: $question)
+            TextField("Question (optional), e.g. why is the kitchen Wi-Fi slow?", text: $question)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await model.analyze(question: question) } }
             HStack {
                 Button {
                     Task { await model.analyze(question: question) }
                 } label: {
-                    Label("Analizza con AI", systemImage: "sparkles")
+                    Label("Analyze with AI", systemImage: "sparkles")
                 }
                 .disabled(model.isAnalyzing)
                 if model.isAnalyzing { ProgressView().controlSize(.small) }
                 Spacer()
                 if !model.analysis.isEmpty {
-                    Button("Copia") {
+                    Button("Copy") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(model.analysis, forType: .string)
                     }.buttonStyle(.borderless)
@@ -72,14 +72,14 @@ struct MenuView: View {
 
             Divider()
             HStack {
-                Button("Impostazioni…") {
-                    // In un'app solo-barra-dei-menu SettingsLink spesso non apre nulla:
-                    // apro una finestra dedicata e porto l'app in primo piano.
+                Button("Settings…") {
+                    // In a menu-bar-only app SettingsLink often opens nothing:
+                    // open a dedicated window and bring the app to the front.
                     openWindow(id: "settings")
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 Spacer()
-                Button("Esci") { NSApp.terminate(nil) }
+                Button("Quit") { NSApp.terminate(nil) }
             }.buttonStyle(.borderless)
         }
         .padding(14)
@@ -101,60 +101,60 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Controller Omada") {
-                TextField("URL interfaccia", text: model.$omadaURL, prompt: Text("https://192.168.0.2:8043"))
+            Section("Omada controller") {
+                TextField("Controller URL", text: model.$omadaURL, prompt: Text("https://192.168.0.2:8043"))
                 HStack {
-                    TextField("Omada ID", text: model.$omadacId, prompt: Text("rilevato automaticamente"))
-                    Button("Rileva") { Task { await model.detectOmadacId() } }
+                    TextField("Omada ID", text: model.$omadacId, prompt: Text("detected automatically"))
+                    Button("Detect") { Task { await model.detectOmadacId() } }
                 }
                 if !model.controllerVersion.isEmpty {
-                    Text("Controller versione \(model.controllerVersion)").font(.caption).foregroundStyle(.secondary)
+                    Text("Controller version \(model.controllerVersion)").font(.caption).foregroundStyle(.secondary)
                 }
-                Picker("Accesso", selection: model.$authModeRaw) {
-                    ForEach(OmadaAuthMode.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                Picker("Sign-in", selection: model.$authModeRaw) {
+                    ForEach(OmadaAuthMode.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 if model.authMode == .openAPI {
                     TextField("Client ID", text: model.$clientId)
                     SecureField("Client Secret", text: $omadaSecret)
                 } else {
-                    TextField("Utente", text: model.$omadaUser)
+                    TextField("Username", text: model.$omadaUser)
                     SecureField("Password", text: $omadaPassword)
-                    Text("Consigliato: un account locale dedicato, con ruolo Viewer (sola lettura).")
+                    Text("Recommended: a dedicated local account with the Viewer (read-only) role.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle("Accetta certificato self-signed del controller", isOn: model.$allowSelfSigned)
+                Toggle("Accept the controller's self-signed certificate", isOn: model.$allowSelfSigned)
             }
             Section("Red Pill – threat intelligence") {
                 TextField("URL", text: model.$redpillURL)
-                TextField("Termini extra (separati da virgola)", text: model.$extraTerms,
-                          prompt: Text("es. Fortinet, Synology, Ubiquiti"))
-                Text("Cerco sempre TP-Link, Omada e i modelli dei tuoi dispositivi.")
+                TextField("Extra terms (comma separated)", text: model.$extraTerms,
+                          prompt: Text("e.g. Fortinet, Synology, Ubiquiti"))
+                Text("TP-Link, Omada and the models of your devices are always watched.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("AI – Ollama") {
-                TextField("URL", text: model.$ollamaURL, prompt: Text("https://ollama.com oppure http://localhost:11434"))
-                SecureField("API key (vuota per Ollama locale)", text: $ollamaKey)
+                TextField("URL", text: model.$ollamaURL, prompt: Text("https://ollama.com or http://localhost:11434"))
+                SecureField("API key (empty for a local Ollama)", text: $ollamaKey)
                 HStack {
-                    TextField("Modello", text: model.$ollamaModel)
-                    Button("Carica modelli") {
+                    TextField("Model", text: model.$ollamaModel)
+                    Button("Load Models") {
                         Keychain.set(ollamaKey, for: "ollamaApiKey")
                         Task { await model.loadModels() }
                     }
                 }
                 if !model.availableModels.isEmpty {
-                    Picker("Disponibili", selection: model.$ollamaModel) {
+                    Picker("Available", selection: model.$ollamaModel) {
                         ForEach(model.availableModels, id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Toggle("Anonimizza nomi, MAC e IP prima dell'invio", isOn: model.$anonymize)
+                Toggle("Anonymize names, MACs and IPs before sending", isOn: model.$anonymize)
             }
-            Section("Aggiornamento") {
-                Stepper("Ogni \(model.refreshMinutes) min (0 = manuale)", value: model.$refreshMinutes, in: 0...120)
+            Section("Refresh") {
+                Stepper("Every \(model.refreshMinutes) min (0 = manual)", value: model.$refreshMinutes, in: 0...120)
             }
             HStack {
                 Spacer()
-                if saved { Text("Salvato").foregroundStyle(.secondary) }
-                Button("Salva e prova") {
+                if saved { Text("Saved").foregroundStyle(.secondary) }
+                Button("Save and Test") {
                     Keychain.set(omadaSecret, for: "omadaClientSecret")
                     Keychain.set(omadaPassword, for: "omadaPassword")
                     Keychain.set(ollamaKey, for: "ollamaApiKey")
@@ -187,7 +187,7 @@ struct RedPillSection: View {
             if let e = model.threatError {
                 Text(e).font(.caption).foregroundStyle(.orange)
             } else if model.threats.matches.isEmpty {
-                Label("Nessuna vulnerabilità nota per TP-Link/Omada o i tuoi modelli", systemImage: "checkmark.shield")
+                Label("No known vulnerabilities for TP-Link/Omada or your models", systemImage: "checkmark.shield")
                     .font(.caption).foregroundStyle(.green)
             } else {
                 DisclosureGroup(isExpanded: $expanded) {
@@ -202,13 +202,13 @@ struct RedPillSection: View {
                                         Text("· \(t.severity)").font(.caption2).foregroundStyle(.secondary)
                                     }
                                     Text(t.title == t.id ? t.detail : t.title).font(.caption2).lineLimit(2)
-                                    Text("corrisponde a: \(t.matchedTerm)").font(.caption2).foregroundStyle(.secondary)
+                                    Text("matches: \(t.matchedTerm)").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }.frame(maxHeight: 160)
                 } label: {
-                    Label("\(model.threats.matches.count) minacce rilevanti", systemImage: "exclamationmark.shield")
+                    Label("\(model.threats.matches.count) relevant \(model.threats.matches.count == 1 ? "threat" : "threats")", systemImage: "exclamationmark.shield")
                         .font(.caption).foregroundStyle(.red)
                 }
             }
@@ -229,9 +229,9 @@ struct SecuritySection: View {
         let visible = model.findings.filter { showInfo || $0.severity > .info }
         let worst = model.findings.map(\.severity).max() ?? .info
         VStack(alignment: .leading, spacing: 4) {
-            Label("Controlli di sicurezza", systemImage: "checkmark.shield").font(.subheadline.bold())
+            Label("Security checks", systemImage: "checkmark.shield").font(.subheadline.bold())
             if model.findings.isEmpty {
-                Text("In attesa dei dati dal controller").font(.caption).foregroundStyle(.secondary)
+                Text("Waiting for data from the controller").font(.caption).foregroundStyle(.secondary)
             } else {
                 DisclosureGroup(isExpanded: $expanded) {
                     ScrollView {
@@ -241,7 +241,7 @@ struct SecuritySection: View {
                                     Circle().fill(color(f.severity)).frame(width: 7, height: 7).padding(.top, 4)
                                     VStack(alignment: .leading, spacing: 1) {
                                         HStack(spacing: 4) {
-                                            Text(f.check.rawValue).font(.caption2.bold()).foregroundStyle(.secondary)
+                                            Text(f.check.title).font(.caption2.bold()).foregroundStyle(.secondary)
                                             if let u = f.url { Link(f.title, destination: u).font(.caption) }
                                             else { Text(f.title).font(.caption) }
                                         }
@@ -251,10 +251,10 @@ struct SecuritySection: View {
                             }
                         }
                     }.frame(maxHeight: 220)
-                    Toggle("Mostra anche le informazioni", isOn: $showInfo).font(.caption2).toggleStyle(.checkbox)
+                    Toggle("Also show informational items", isOn: $showInfo).font(.caption2).toggleStyle(.checkbox)
                 } label: {
                     let n = model.findings.filter { $0.severity > .info }.count
-                    Label(n == 0 ? "Nessun problema trovato" : "\(n) da guardare",
+                    Label(n == 0 ? "No issues found" : "\(n) to review",
                           systemImage: n == 0 ? "checkmark.circle" : "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(n == 0 ? .green : color(worst))
                 }

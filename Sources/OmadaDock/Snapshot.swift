@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// Fotografia della rete, ridotta ai campi utili per l'analisi (meno token, meno dati personali).
+/// Network snapshot, reduced to the fields useful for analysis (fewer tokens, less personal data).
 struct NetworkSnapshot {
     var takenAt = Date()
     var sites: [SiteData] = []
@@ -16,7 +16,7 @@ struct NetworkSnapshot {
     var deviceCount: Int { sites.reduce(0) { $0 + $1.devices.count } }
     var clientCount: Int { sites.reduce(0) { $0 + $1.clients.count } }
 
-    /// Dispositivi non connessi (status 0 o statusCategory 0 nella Open API = disconnesso).
+    /// Disconnected devices (status 0 or statusCategory 0 = disconnected).
     var offlineDevices: [String] {
         sites.flatMap { s in
             s.devices.filter { d in

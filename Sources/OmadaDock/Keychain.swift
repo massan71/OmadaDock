@@ -1,12 +1,12 @@
 import Foundation
 import Security
 
-/// Salva i segreti (client secret Omada, API key RedPill) nel Portachiavi di macOS.
+/// Stores secrets (Omada password or client secret, Ollama API key) in the macOS Keychain.
 enum Keychain {
     static let service = "OmadaDock"
-    static let legacyService = "OmadaPill"   // nome precedente dell'app
+    static let legacyService = "OmadaPill"   // the app's previous name
 
-    /// Legge dal servizio attuale; se vuoto, recupera dal vecchio nome e lo copia nel nuovo.
+    /// Reads from the current service; if empty, recovers the item saved under the old name and copies it over.
     static func get(_ account: String) -> String {
         let v = read(account, service: service)
         if !v.isEmpty { return v }
@@ -31,7 +31,7 @@ enum Keychain {
                                 kSecAttrService as String: service,
                                 kSecAttrAccount as String: account]
         SecItemDelete(q as CFDictionary)
-        // Le password possono contenere spazi voluti: le salvo così come sono.
+        // Passwords may contain intentional spaces: store them as they are.
         let value = account == "omadaPassword" ? value : value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         var add = q
