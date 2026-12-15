@@ -36,13 +36,16 @@ final class AppModel: ObservableObject {
 
     private var timer: Timer?
 
+    /// Menu bar icon: distinct from the system Wi-Fi icon.
     var statusSymbol: String {
-        if error != nil { return "exclamationmark.triangle" }
+        if error != nil { return "network.slash" }                                   // controller unreachable
         if !threats.matches.isEmpty || findings.contains(where: { $0.severity == .high }) {
-            return "shield.lefthalf.filled.trianglebadge.exclamationmark"
+            return "shield.lefthalf.filled.trianglebadge.exclamationmark"            // known threat or serious finding
         }
-        guard let s = snapshot else { return "network" }
-        return s.offlineDevices.isEmpty ? "wifi" : "wifi.exclamationmark"
+        if let s = snapshot, !s.offlineDevices.isEmpty {
+            return "antenna.radiowaves.left.and.right.slash"                         // an Omada device is offline
+        }
+        return "network.badge.shield.half.filled"                                     // all good (or still loading)
     }
 
     init() {
